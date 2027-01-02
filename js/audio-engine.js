@@ -566,44 +566,41 @@ export class BrownBlasterAudioEngine {
       const d = JSON.parse(json);
       if (!d || typeof d !== 'object') return false;
 
-      if (Array.isArray(d.g) && d.g.length === 12) {
-        this.bandGains = d.g.map((v) => Math.min(12, Math.max(-12, Number(v) || 0)));
-      }
-      if (!preserveMode) {
-        this.mode = d.m === 1 ? 'synth' : 'brown';
-      }
-      this.synthMode = d.sm === 1 ? 'hair' : (d.sm === 2 ? 'eightbit' : 'kerf');
-      if (Number.isInteger(d.he)) this.hairEngine = ((d.he % PLAITS_ENGINES.length) + PLAITS_ENGINES.length) % PLAITS_ENGINES.length;
-      if (Number.isInteger(d.ee)) this.eightBitEngine = ((d.ee % EIGHT_BIT_ENGINES.length) + EIGHT_BIT_ENGINES.length) % EIGHT_BIT_ENGINES.length;
-      if (Array.isArray(d.p) && d.p.length === 4) {
-        this.p1 = Math.min(1, Math.max(0, Number(d.p[0]) || 0));
-        this.p2 = Math.min(1, Math.max(0, Number(d.p[1]) || 0));
-        this.p3 = Math.min(1, Math.max(0, Number(d.p[2]) || 0));
-        this.p4 = Math.min(1, Math.max(0, Number(d.p[3]) || 0));
-      }
-      if (Number.isInteger(d.pat)) {
-        const idx = ((d.pat % PATTERNS.length) + PATTERNS.length) % PATTERNS.length;
-        this.patternIndex = idx;
-        this.workingNotes = [...PATTERNS[idx].notes];
-        this.workingBass = [...PATTERNS[idx].bass];
-        this._rebuildScaleCache();
-      }
-      if (Number.isFinite(d.bpm)) this.bpm = Math.min(220, Math.max(40, Math.round(d.bpm)));
-      if (Number.isFinite(d.sw)) this.swing = Math.min(128, Math.max(0, Math.round(d.sw)));
-      if (Number.isFinite(d.tu)) this.turing = Math.min(128, Math.max(0, Math.round(d.tu)));
-      if (Number.isFinite(d.oct)) this.octaveShift = Math.min(2, Math.max(-2, Math.round(d.oct)));
-      if (Array.isArray(d.arp)) {
-        this.arpMode = Math.min(4, Math.max(0, Number(d.arp[0]) || 0));
-        this.arpLatch = !!d.arp[1];
-      }
+      const nextBandGains = Array.isArray(d.g) && d.g.length === 12
+        ? d.g.map((v) => Math.min(12, Math.max(-12, Number(v) || 0)))
+        : null;
+      const nextSynthMode = d.sm === 1 ? 'hair' : (d.sm === 2 ? 'eightbit' : 'kerf');
+      const nextHairEngine = Number.isInteger(d.he)
+        ? ((d.he % PLAITS_ENGINES.length) + PLAITS_ENGINES.length) % PLAITS_ENGINES.length
+        : this.hairEngine;
+      const nextEightBitEngine = Number.isInteger(d.ee)
+        ? ((d.ee % EIGHT_BIT_ENGINES.length) + EIGHT_BIT_ENGINES.length) % EIGHT_BIT_ENGINES.length
+        : this.eightBitEngine;
+      const nextParams = Array.isArray(d.p) && d.p.length === 4
+        ? d.p.map((v) => Math.min(1, Math.max(0, Number(v) || 0)))
+        : null;
+      const nextPatternIndex = Number.isInteger(d.pat)
+        ? ((d.pat % PATTERNS.length) + PATTERNS.length) % PATTERNS.length
+        : null;
+      const nextBpm = Number.isFinite(d.bpm) ? Math.min(220, Math.max(40, Math.round(d.bpm))) : this.bpm;
+      const nextSwing = Number.isFinite(d.sw) ? Math.min(128, Math.max(0, Math.round(d.sw))) : this.swing;
+      const nextTuring = Number.isFinite(d.tu) ? Math.min(128, Math.max(0, Math.round(d.tu))) : this.turing;
+      const nextOctaveShift = Number.isFinite(d.oct) ? Math.min(2, Math.max(-2, Math.round(d.oct))) : this.octaveShift;
+      const nextArpMode = Array.isArray(d.arp)
+        ? Math.min(4, Math.max(0, Math.round(Number(d.arp[0]) || 0)))
+        : this.arpMode;
+      const nextArpLatch = Array.isArray(d.arp) ? !!d.arp[1] : this.arpLatch;
+
+      let nextFxChain = null;
       if (Array.isArray(d.fx) && d.fx.length === 11) {
         const byId = new Map(FX_DEFS.map((def) => [def.id, def]));
         const next = [];
         const seen = new Set();
         for (const row of d.fx) {
+          if (!Array.isArray(row) || row.length < 6) return false;
           const id = Number(row[0]);
           const def = byId.get(id);
-          if (!def || seen.has(id)) continue;
+          if (!def || seen.has(id)) return false;
           seen.add(id);
           next.push({
             id: def.id, key: def.key, name: def.name, short: def.short, knobs: def.knobs,
@@ -614,8 +611,28 @@ export class BrownBlasterAudioEngine {
             p4: Math.min(1, Math.max(0, Number(row[5]) || 0))
           });
         }
-        if (next.length === 11) this.fxChain = next;
+        nextFxChain = next;
       }
+
+      if (nextBandGains) this.bandGains = nextBandGains;
+      if (!preserveMode) this.mode = d.m === 1 ? 'synth' : 'brown';
+      this.synthMode = nextSynthMode;
+      this.hairEngine = nextHairEngine;
+      this.eightBitEngine = nextEightBitEngine;
+      if (nextParams) [this.p1, this.p2, this.p3, this.p4] = nextParams;
+      if (nextPatternIndex !== null) {
+        this.patternIndex = nextPatternIndex;
+        this.workingNotes = [...PATTERNS[nextPatternIndex].notes];
+        this.workingBass = [...PATTERNS[nextPatternIndex].bass];
+        this._rebuildScaleCache();
+      }
+      this.bpm = nextBpm;
+      this.swing = nextSwing;
+      this.turing = nextTuring;
+      this.octaveShift = nextOctaveShift;
+      this.arpMode = nextArpMode;
+      this.arpLatch = nextArpLatch;
+      if (nextFxChain) this.fxChain = nextFxChain;
       if (this.worklet) this._syncAllToWorklet();
       this.emit('patch');
       return true;
